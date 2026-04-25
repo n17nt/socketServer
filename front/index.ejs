@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="uz">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Chat App</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link
+      rel="stylesheet"
+      href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css"
+    />
+    <style>
+      @import url("https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600&display=swap");
+      body {
+        font-family: "Inter", sans-serif;
+      }
+      .custom-scrollbar::-webkit-scrollbar {
+        width: 4px;
+      }
+      .custom-scrollbar::-webkit-scrollbar-thumb {
+        background: #e2e8f0;
+        border-radius: 10px;
+      }
+    </style>
+  </head>
+  <body class="bg-gray-100 h-screen flex flex-col">
+    <header
+      class="bg-white shadow-sm py-4 px-6 flex justify-between items-center"
+    >
+      <div class="flex items-center gap-2">
+        <div class="bg-indigo-600 p-2 rounded-lg">
+          <i class="fas fa-comments text-white"></i>
+        </div>
+        <h1 class="text-xl font-bold text-gray-800">SocketChat</h1>
+      </div>
+      <div
+        id="user-count"
+        class="text-sm font-medium text-gray-500 bg-gray-200 px-3 py-1 rounded-full"
+      >
+        Onlayn: 0
+      </div>
+    </header>
+
+    <div class="flex flex-1 overflow-hidden">
+      <aside class="w-64 bg-white border-r hidden md:flex flex-col">
+        <div class="p-4 border-b font-semibold text-gray-700">
+          Onlayn foydalanuvchilar
+        </div>
+        <div
+          id="users-list"
+          class="flex-1 overflow-y-auto custom-scrollbar p-2 space-y-1"
+        ></div>
+      </aside>
+
+      <main class="flex-1 flex flex-col bg-gray-50">
+        <div
+          id="messages"
+          class="flex-1 p-6 overflow-y-auto custom-scrollbar space-y-4"
+        >
+          <div
+            class="bg-indigo-100 border border-indigo-200 text-indigo-700 p-4 rounded-xl text-center text-sm"
+          >
+            Suhbatga qo'shilish uchun ismingizni kiriting va yuboring.
+          </div>
+        </div>
+
+        <footer class="p-4 bg-white border-t">
+          <form id="message-form" class="max-w-4xl mx-auto flex gap-2">
+            <input
+              type="text"
+              name="message"
+              class="flex-1 border border-gray-300 rounded-xl px-4 py-3 focus:outline-none focus:ring-2 focus:ring-indigo-500 transition-all"
+              placeholder="Ismingizni kiriting..."
+              autocomplete="off"
+              required
+            />
+            <button
+              class="bg-indigo-600 hover:bg-indigo-700 text-white px-6 py-3 rounded-xl font-medium transition-colors flex items-center gap-2"
+            >
+              <span>Yuborish</span>
+              <i class="fas fa-paper-plane"></i>
+            </button>
+          </form>
+        </footer>
+      </main>
+    </div>
+
+    <script src="https://cdn.socket.io/4.8.3/socket.io.min.js"></script>
+    <script>
+      const socket = io();
+      const messageForm = document.querySelector("#message-form");
+      const message = document.querySelector("#message-form");
+      const messageInput = messageForm.querySelector("input");
+      const messagesDiv = document.querySelector("#messages");
+      const usersList = document.querySelector("#users-list");
+      const userCount = document.querySelector("#user-count");
+
+      let registered = false;
+
+      messageForm.addEventListener("submit", (event) => {
+        event.preventDefault();
+        const val = messageInput.value.trim();
+
+        if (!registered) {
+          socket.emit("register", val);
+          messageInput.placeholder = "Xabar yozing...";
+          messageInput.value = "";
+          registered = true;
+
+          // Kirish xabarini tozalash (ixtiyoriy)
+          messagesDiv.innerHTML = "";
+        } else {
+          // Xabarni serverga yuboramiz
+          socket.emit("message", val);
+          messageInput.value = "";
+        }
+      });
+
+      // Xabarlarni qabul qilish va ekranga chiqarish
+      socket.on("send-message", (data) => {
+        const isMe = data.id === socket.id; // Xabar meniki ekanligini tekshirish
+
+        const messageWrapper = document.createElement("div");
+        // Agar xabar meniki bo'lsa 'justify-end' (o'ng), bo'lmasa 'justify-start' (chap)
+        messageWrapper.className = `flex ${isMe ? "justify-end" : "justify-start"} mb-4 w-full`;
+
+        messageWrapper.innerHTML = `
+    <div class="max-w-[75%] md:max-w-[60%] flex flex-col ${isMe ? "items-end" : "items-start"}">
+      ${!isMe ? `<span class="text-[11px] font-semibold text-indigo-600 ml-2 mb-1 uppercase">${data.username}</span>` : ""}
+      
+      <div class="px-4 py-2.5 shadow-sm ${
+        isMe
+          ? "bg-indigo-600 text-white rounded-l-2xl rounded-tr-2xl"
+          : "bg-white text-gray-800 border border-gray-100 rounded-r-2xl rounded-tl-2xl"
+      }">
+        <p class="text-sm">${data.message}</p>
+        <div class="flex items-center justify-end gap-1 mt-1">
+          <span class="text-[9px] ${isMe ? "text-indigo-200" : "text-gray-400"}">
+            ${new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+          </span>
+          ${isMe ? '<i class="fas fa-check-double text-[9px] text-indigo-300"></i>' : ""}
+        </div>
+      </div>
+    </div>
+  `;
+
+        messagesDiv.appendChild(messageWrapper);
+
+        // Avtomatik pastga tushirish
+        messagesDiv.scrollTo({
+          top: messagesDiv.scrollHeight,
+          behavior: "smooth",
+        });
+      });
+      socket.on("users", (users) => {
+        usersList.innerHTML = "";
+        userCount.textContent = `Onlayn: ${users.length}`;
+
+        users.forEach((user) => {
+          const userEl = document.createElement("div");
+          userEl.className =
+            "flex items-center gap-3 p-2 rounded-lg hover:bg-gray-100 transition-colors cursor-default";
+          userEl.innerHTML = `
+                    <div class="w-8 h-8 rounded-full bg-gradient-to-tr from-indigo-500 to-purple-500 flex items-center justify-center text-white text-xs font-bold">
+                        ${user.name.charAt(0).toUpperCase()}
+                    </div>
+                    <span class="text-gray-700 text-sm font-medium">${user.name}</span>
+                    <span class="ml-auto w-2 h-2 bg-green-500 rounded-full"></span>
+                `;
+          usersList.appendChild(userEl);
+        });
+
+        // Markaziy ekranda ham kim kirganini yangilab turish
+        if (users.length > 0) {
+          const lastUser = users[users.length - 1];
+          const joinMsg = document.createElement("div");
+          joinMsg.className = "text-center text-xs text-gray-400 my-2";
+          joinMsg.textContent = `${lastUser.name} suhbatga qo'shildi`;
+          messagesDiv.appendChild(joinMsg);
+          messagesDiv.scrollTop = messagesDiv.scrollHeight;
+        }
+      });
+    </script>
+  </body>
+</html>
